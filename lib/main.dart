@@ -5,28 +5,33 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:intl/date_symbol_data_local.dart'; 
 import 'package:flutter_localizations/flutter_localizations.dart'; 
 
+// IMPORT FILE OPTIONS & WRAPPER
 import 'firebase_options.dart';
 import 'features/auth/presentation/auth_wrapper.dart';
+
+// IMPORT SEMUA LAYAR UNTUK ROUTING (Sesuaikan jika nama folder/file berbeda)
+import 'features/auth/presentation/login_screen.dart';
+import 'features/Dashboard/presentation/dashboard_screen.dart'; 
+import 'features/pos/presentation/pos_screen.dart';
+import 'features/pos/presentation/cashier_selection_screen.dart';
 
 void main() async {
   // Wajib dipanggil di awal untuk akses ke sistem (plugin)
   WidgetsFlutterBinding.ensureInitialized();
   
-  // FIKS 1: Jalankan inisialisasi secara bersamaan agar startup lebih cepat
-  // FIKS 2: Bungkus Firebase dengan try-catch (opsional tapi disarankan)
   try {
-    await Future.wait([
-      // Inisialisasi Firebase
-      Firebase.initializeApp(
-        options: DefaultFirebaseOptions.currentPlatform,
-      ),
-      // Inisialisasi format tanggal Indonesia
-      initializeDateFormatting('id_ID', null),
-      // Kunci layar ke Portrait
-      SystemChrome.setPreferredOrientations([
-        DeviceOrientation.portraitUp,
-        DeviceOrientation.portraitDown,
-      ]),
+    // Inisialisasi Firebase
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
+    
+    // Inisialisasi format tanggal Indonesia
+    await initializeDateFormatting('id_ID', null);
+    
+    // Kunci layar ke Portrait (Tegak)
+    await SystemChrome.setPreferredOrientations([
+      DeviceOrientation.portraitUp,
+      DeviceOrientation.portraitDown,
     ]);
   } catch (e) {
     debugPrint("Error saat inisialisasi: $e");
@@ -45,14 +50,12 @@ class MyApp extends StatelessWidget {
       title: 'Warung Hanimur POS',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        // Teal adalah pilihan bagus untuk aplikasi kasir (kesan bersih)
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal),
         useMaterial3: true,
-        // FIKS 3: Tambahkan konfigurasi font agar tampilan lebih rapi di Android
         visualDensity: VisualDensity.adaptivePlatformDensity,
       ),
       
-      // KONFIGURASI LOKALISASI
+      // KONFIGURASI LOKALISASI (Bahasa Indonesia)
       locale: const Locale('id', 'ID'),
       supportedLocales: const [
         Locale('id', 'ID'),
@@ -64,8 +67,17 @@ class MyApp extends StatelessWidget {
         GlobalCupertinoLocalizations.delegate,
       ],
       
-      // Memastikan aplikasi selalu mulai dari AuthWrapper
+      // HALAMAN PERTAMA KALI DIBUKA
       home: const AuthWrapper(),
+
+      // DAFTAR RUTE (ALAMAT) HALAMAN APLIKASI
+      // Ini kunci agar Navigator.pushNamed bisa berfungsi
+      routes: {
+        '/login': (context) => const LoginScreen(),
+        '/dashboard': (context) => const DashboardScreen(),
+        '/pos': (context) => const PosScreen(),
+        '/cashier-selection': (context) => const CashierSelectionScreen(),
+      },
     );
   }
 }

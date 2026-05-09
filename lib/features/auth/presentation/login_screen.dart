@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:warung_hanimur_aplikasi_kasir/features/pos/presentation/cashier_selection_screen.dart';
+// Import file-file tujuan navigasi Bos (sesuaikan jalurnya)
+import '../../pos/presentation/cashier_selection_screen.dart';
+// import '../dashboard/presentation/dashboard_screen.dart'; // Aktifkan jika sudah ada file dashboard
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({Key? key}) : super(key: key);
@@ -13,12 +17,13 @@ class _LoginScreenState extends State<LoginScreen> {
   final _passwordController = TextEditingController();
   bool _isLogin = true;
   bool _isLoading = false;
-  
-  // --- VARIABEL UNTUK FITUR MATA (LIHAT PASSWORD) ---
   bool _isPasswordVisible = false;
 
   Future<void> _submit() async {
-    if (_emailController.text.trim().isEmpty || _passwordController.text.trim().isEmpty) {
+    final email = _emailController.text.trim();
+    final password = _passwordController.text.trim();
+
+    if (email.isEmpty || password.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Email dan Password tidak boleh kosong!'), backgroundColor: Colors.orange),
       );
@@ -26,16 +31,36 @@ class _LoginScreenState extends State<LoginScreen> {
     }
 
     setState(() => _isLoading = true);
+
     try {
       if (_isLogin) {
+        // 1. PROSES LOGIN KE FIREBASE
         await FirebaseAuth.instance.signInWithEmailAndPassword(
-          email: _emailController.text.trim(),
-          password: _passwordController.text.trim(),
+          email: email,
+          password: password,
         );
+
+        if (!mounted) return;
+
+        // 2. LOGIKA PEMISAH JALUR (ROLE)
+        if (email == "mihyau12345@gmail.com") {
+          // KHUSUS KASIR: Masuk ke Pilih Nama Karyawan (Tati, Laras, dkk)
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(builder: (context) => const CashierSelectionScreen()),
+          );
+        } else {
+          // SELAIN EMAIL DI ATAS (OWNER/ADMIN): Masuk ke Dashboard Utama
+          // Navigator.pushReplacement(context, MaterialPageRoute(builder: (context) => const DashboardScreen()));
+          // Jika Bos pakai route name:
+          Navigator.pushReplacementNamed(context, '/dashboard');
+        }
+
       } else {
+        // PROSES DAFTAR AKUN BARU
         await FirebaseAuth.instance.createUserWithEmailAndPassword(
-          email: _emailController.text.trim(),
-          password: _passwordController.text.trim(),
+          email: email,
+          password: password,
         );
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -46,8 +71,14 @@ class _LoginScreenState extends State<LoginScreen> {
       }
     } catch (e) {
       if (mounted) {
+        String pesanError = "Terjadi kesalahan";
+        if (e is FirebaseAuthException) {
+          if (e.code == 'user-not-found') pesanError = "Email tidak terdaftar";
+          else if (e.code == 'wrong-password') pesanError = "Password salah";
+          else pesanError = e.message ?? pesanError;
+        }
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: ${e.toString()}'), backgroundColor: Colors.red),
+          SnackBar(content: Text('Gagal: $pesanError'), backgroundColor: Colors.red),
         );
       }
     } finally {
@@ -58,7 +89,6 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      // Menggunakan warna latar belakang utama
       backgroundColor: Colors.teal[50],
       body: Center(
         child: SingleChildScrollView(
@@ -71,44 +101,24 @@ class _LoginScreenState extends State<LoginScreen> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  // --- BAGIAN LOGO (SUDAH FIKS: TRANSPARAN & TIDAK GEPENG) ---
+                  // LOGO
                   Container(
                     height: 120,
                     width: 120,
-                    decoration: const BoxDecoration(
-                      color: Colors.transparent, // Menghilangkan kotak putih
-                    ),
+                    decoration: const BoxDecoration(color: Colors.transparent),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(15),
                       child: Image.asset(
                         'assets/logo_hanimur.jpeg',
                         fit: BoxFit.contain,
-                        // Jika logo memiliki background putih bawaan gambar, 
-                        // multiply akan membantu menyamarkannya ke warna abu-abu Card
-                        colorBlendMode: BlendMode.multiply, 
-                        errorBuilder: (context, error, stackTrace) {
-                          return const Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(Icons.broken_image, size: 50, color: Colors.grey),
-                              SizedBox(height: 8),
-                              Text('Logo Error', style: TextStyle(color: Colors.red, fontSize: 10)),
-                            ],
-                          );
-                        },
+                        errorBuilder: (context, error, stackTrace) => const Icon(Icons.store, size: 80, color: Colors.teal),
                       ),
                     ),
                   ),
-                  
                   const SizedBox(height: 24),
                   Text(
                     _isLogin ? 'Masuk ke Warung Hanimur' : 'Daftar Akun Baru',
-                    style: TextStyle(
-                      fontSize: 22, 
-                      fontWeight: FontWeight.bold, 
-                      color: Colors.teal[900],
-                      letterSpacing: 0.5,
-                    ),
+                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.teal[900]),
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 32),
@@ -121,39 +131,27 @@ class _LoginScreenState extends State<LoginScreen> {
                       labelText: 'Email',
                       prefixIcon: const Icon(Icons.email_outlined),
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                      contentPadding: const EdgeInsets.symmetric(vertical: 16),
                     ),
                   ),
                   const SizedBox(height: 16),
                   
-                  // INPUT PASSWORD DENGAN FITUR MATA (VISIBILITY)
+                  // INPUT PASSWORD
                   TextField(
                     controller: _passwordController,
-                    // Jika _isPasswordVisible true, maka obscureText false (kelihatan teksnya)
-                    obscureText: !_isPasswordVisible, 
+                    obscureText: !_isPasswordVisible,
                     decoration: InputDecoration(
                       labelText: 'Password',
                       prefixIcon: const Icon(Icons.lock_outline),
-                      // --- TAMBAHAN ICON MATA DI KANAN ---
                       suffixIcon: IconButton(
-                        icon: Icon(
-                          _isPasswordVisible ? Icons.visibility : Icons.visibility_off,
-                          color: Colors.grey,
-                        ),
-                        onPressed: () {
-                          // Mengubah status (true -> false atau false -> true)
-                          setState(() {
-                            _isPasswordVisible = !_isPasswordVisible;
-                          });
-                        },
+                        icon: Icon(_isPasswordVisible ? Icons.visibility : Icons.visibility_off),
+                        onPressed: () => setState(() => _isPasswordVisible = !_isPasswordVisible),
                       ),
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                      contentPadding: const EdgeInsets.symmetric(vertical: 16),
                     ),
                   ),
                   const SizedBox(height: 32),
                   
-                  // TOMBOL LOGIN / DAFTAR
+                  // TOMBOL LOGIN
                   _isLoading
                       ? const CircularProgressIndicator()
                       : ElevatedButton(
@@ -162,24 +160,16 @@ class _LoginScreenState extends State<LoginScreen> {
                             foregroundColor: Colors.white,
                             minimumSize: const Size(double.infinity, 55),
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                            elevation: 2,
                           ),
                           onPressed: _submit,
-                          child: Text(
-                            _isLogin ? 'MASUK' : 'DAFTAR', 
-                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)
-                          ),
+                          child: Text(_isLogin ? 'MASUK' : 'DAFTAR', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                         ),
                   
                   const SizedBox(height: 20),
                   
-                  // TOGGLE LOGIN / DAFTAR
+                  // TOGGLE LOGIN / REGISTER
                   TextButton(
-                    onPressed: () {
-                      setState(() {
-                        _isLogin = !_isLogin;
-                      });
-                    },
+                    onPressed: () => setState(() => _isLogin = !_isLogin),
                     child: Text(
                       _isLogin ? 'Belum punya akun? Daftar di sini' : 'Sudah punya akun? Masuk di sini',
                       style: TextStyle(color: Colors.teal[700], fontWeight: FontWeight.w600),

@@ -20,6 +20,8 @@ class MenuModel {
     );
   }
 
+  get stock => null;
+
   Map<String, dynamic> toMap() {
     return {
       'name': name,

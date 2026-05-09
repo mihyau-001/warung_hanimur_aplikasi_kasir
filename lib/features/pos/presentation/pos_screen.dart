@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart'; // Untuk fitur Logout
 import 'package:pdf/pdf.dart'; 
 import 'package:pdf/widgets.dart' as pw; 
 import 'package:printing/printing.dart'; 
@@ -8,7 +9,7 @@ import 'dart:typed_data';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:url_launcher/url_launcher.dart'; 
 import '../../menu/data/menu_provider.dart';
-import '../data/pos_provider.dart';
+import '../data/pos_provider.dart'; 
 import 'dart:math';
 
 import 'dart:io';
@@ -18,8 +19,6 @@ import 'package:blue_thermal_printer/blue_thermal_printer.dart';
 import 'package:intl/intl.dart';
 
 final activeCategoryProvider = StateProvider<String>((ref) => 'Semua');
-final paymentMethodProvider = StateProvider<String>((ref) => 'Cash'); 
-final cashReceivedProvider = StateProvider<int>((ref) => 0); 
 
 class PosScreen extends ConsumerWidget {
   const PosScreen({Key? key}) : super(key: key);
@@ -58,13 +57,13 @@ class PosScreen extends ConsumerWidget {
 
   pw.Widget _separator() {
     return pw.Padding(
-      padding: const pw.EdgeInsets.symmetric(vertical: 6),
-      child: pw.Divider(color: PdfColors.black, borderStyle: pw.BorderStyle.dashed, thickness: 1.2),
+      padding: const pw.EdgeInsets.symmetric(vertical: 4),
+      child: pw.Divider(color: PdfColors.black, borderStyle: pw.BorderStyle.dashed, thickness: 1),
     );
   }
 
-  // --- PDF GENERATOR (UNTUK WA/SHARE) ---
-  Future<Uint8List> _generateStrukPdf(List<CartItem> items, int subtotal, int diskon, int ppnPercent, int grandTotal, String paymentMethod, String noTransaksi, DateTime date, int finalBayar, int finalKembali) async {
+  // --- PDF GENERATOR (DENGAN NAMA KARYAWAN) ---
+  Future<Uint8List> _generateStrukPdf(List<CartItem> items, int subtotal, int diskon, int ppnPercent, int grandTotal, String paymentMethod, String noTransaksi, DateTime date, int finalBayar, int finalKembali, String namaKasir) async {
     final pdf = pw.Document();
     int nominalPpn = ((max(0, subtotal - diskon)) * ppnPercent / 100).round();
 
@@ -76,60 +75,39 @@ class PosScreen extends ConsumerWidget {
           crossAxisAlignment: pw.CrossAxisAlignment.start, 
           children: [
             pw.Center(child: pw.Text('HANIMUR', style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold))),
-            pw.Center(child: pw.Text('Halal, Nikmat, Murah', style: pw.TextStyle(fontSize: 8, fontStyle: pw.FontStyle.italic))),
-            pw.SizedBox(height: 2),
-            pw.Center(child: pw.Text('Jl. P. Antasari, Bandar Lampung', style: const pw.TextStyle(fontSize: 8))),
+            pw.Center(child: pw.Text('Halal, Nikmat, Murah', style: pw.TextStyle(fontSize: 7, fontStyle: pw.FontStyle.italic))),
+            pw.Center(child: pw.Text('Jl. P. Antasari, Bandar Lampung', style: const pw.TextStyle(fontSize: 7))),
             _separator(),
-            pw.Row(children: [pw.SizedBox(width: 40, child: pw.Text('No. Trx', style: const pw.TextStyle(fontSize: 8))), pw.Text(': $noTransaksi', style: const pw.TextStyle(fontSize: 8))]),
-            pw.Row(children: [pw.SizedBox(width: 40, child: pw.Text('Tanggal', style: const pw.TextStyle(fontSize: 8))), pw.Text(': ${_getHari(date.weekday)}, ${DateFormat('dd MMM yyyy').format(date)}', style: const pw.TextStyle(fontSize: 8))]),
-            pw.Row(children: [pw.SizedBox(width: 40, child: pw.Text('Jam', style: const pw.TextStyle(fontSize: 8))), pw.Text(': ${DateFormat('HH:mm').format(date)} WIB', style: const pw.TextStyle(fontSize: 8))]),
+            pw.Text('Kasir   : $namaKasir', style: pw.TextStyle(fontSize: 7, fontWeight: pw.FontWeight.bold)),
+            pw.Text('No. Trx : $noTransaksi', style: const pw.TextStyle(fontSize: 7)),
+            pw.Text('Waktu   : ${DateFormat('dd/MM/yy HH:mm').format(date)}', style: const pw.TextStyle(fontSize: 7)),
             _separator(),
             ...items.map((item) => pw.Padding(
-              padding: const pw.EdgeInsets.only(bottom: 4),
+              padding: const pw.EdgeInsets.only(bottom: 2),
               child: pw.Column(
                 crossAxisAlignment: pw.CrossAxisAlignment.start,
                 children: [
-                  pw.Text(item.menu.name, style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold)),
+                  pw.Text(item.menu.name, style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold)),
                   pw.Row(
                     mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, 
                     children: [
-                      pw.Text('${item.quantity} x ${_formatRp(item.menu.price)}', style: const pw.TextStyle(fontSize: 8)),
-                      pw.Text('Rp ${_formatRp(item.menu.price * item.quantity)}', style: const pw.TextStyle(fontSize: 9)),
+                      pw.Text('${item.quantity} x ${_formatRp(item.menu.price)}', style: const pw.TextStyle(fontSize: 7)),
+                      pw.Text('Rp ${_formatRp(item.menu.price * item.quantity)}', style: const pw.TextStyle(fontSize: 8)),
                     ]
                   ),
                 ]
               )
             )).toList(),
             _separator(),
-            pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
-              pw.Text('Subtotal', style: const pw.TextStyle(fontSize: 8)),
-              pw.Text('Rp ${_formatRp(subtotal)}', style: const pw.TextStyle(fontSize: 8)),
-            ]),
-            if (diskon > 0) pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
-              pw.Text('Diskon', style: const pw.TextStyle(fontSize: 8)),
-              pw.Text('-Rp ${_formatRp(diskon)}', style: const pw.TextStyle(fontSize: 8)),
-            ]),
-            if (ppnPercent > 0) pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
-              pw.Text('PPN ($ppnPercent%)', style: const pw.TextStyle(fontSize: 8)),
-              pw.Text('+Rp ${_formatRp(nominalPpn)}', style: const pw.TextStyle(fontSize: 8)),
-            ]),
-            pw.SizedBox(height: 4),
-            pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
-              pw.Text('TOTAL', style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
-              pw.Text('Rp ${_formatRp(grandTotal)}', style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
-            ]),
+            pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [pw.Text('Subtotal', style: const pw.TextStyle(fontSize: 7)), pw.Text('Rp ${_formatRp(subtotal)}', style: const pw.TextStyle(fontSize: 7))]),
+            if (diskon > 0) pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [pw.Text('Diskon', style: const pw.TextStyle(fontSize: 7)), pw.Text('-Rp ${_formatRp(diskon)}', style: const pw.TextStyle(fontSize: 7))]),
+            if (ppnPercent > 0) pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [pw.Text('PPN ($ppnPercent%)', style: const pw.TextStyle(fontSize: 7)), pw.Text('+Rp ${_formatRp(nominalPpn)}', style: const pw.TextStyle(fontSize: 7))]),
+            pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [pw.Text('TOTAL', style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)), pw.Text('Rp ${_formatRp(grandTotal)}', style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold))]),
             _separator(),
-            pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
-              pw.Text('Bayar ($paymentMethod)', style: const pw.TextStyle(fontSize: 8)),
-              pw.Text('Rp ${_formatRp(finalBayar)}', style: const pw.TextStyle(fontSize: 8)),
-            ]),
-            pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
-              pw.Text('Kembali', style: const pw.TextStyle(fontSize: 8)),
-              pw.Text('Rp ${_formatRp(finalKembali)}', style: const pw.TextStyle(fontSize: 8)),
-            ]),
-            _separator(),
-            pw.Center(child: pw.Text('Terima kasih sudah mampir!', style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold))),
-            pw.SizedBox(height: 10),
+            pw.Text('Bayar ($paymentMethod): Rp ${_formatRp(finalBayar)}', style: const pw.TextStyle(fontSize: 7)),
+            pw.Text('Kembali: Rp ${_formatRp(finalKembali)}', style: const pw.TextStyle(fontSize: 7)),
+            pw.SizedBox(height: 8),
+            pw.Center(child: pw.Text('Terima kasih sudah mampir!', style: pw.TextStyle(fontSize: 7, fontWeight: pw.FontWeight.bold))),
           ]
         );
       }
@@ -137,8 +115,8 @@ class PosScreen extends ConsumerWidget {
     return await pdf.save(); 
   }
 
-  // --- FUNGSI CETAK THERMAL FIKS (JEDA 0.3s + UKURAN FONT 1) ---
-  Future<void> _cetakStrukThermal(BuildContext context, Map<String, dynamic> data, DateTime date, int finalBayar, int finalKembali) async {
+  // --- FUNGSI CETAK THERMAL FIKS ---
+  Future<void> _cetakStrukThermal(BuildContext context, Map<String, dynamic> data, DateTime date, int finalBayar, int finalKembali, String namaKasir) async {
     BlueThermalPrinter bluetooth = BlueThermalPrinter.instance;
     bool? isConnected = await bluetooth.isConnected;
 
@@ -153,157 +131,70 @@ class PosScreen extends ConsumerWidget {
 
       bluetooth.printNewLine();
       await Future.delayed(const Duration(milliseconds: 300));
-      
       bluetooth.printCustom("HANIMUR", 2, 1); 
       await Future.delayed(const Duration(milliseconds: 300));
-      
       bluetooth.printCustom("Halal, Nikmat dan Murah", 1, 1);
       await Future.delayed(const Duration(milliseconds: 300));
-      
-      bluetooth.printCustom("Jl. P. Antasari, Bandar Lampung", 1, 1);
-      await Future.delayed(const Duration(milliseconds: 300));
-      
       bluetooth.printCustom("--------------------------------", 1, 1);
       await Future.delayed(const Duration(milliseconds: 300));
 
+      bluetooth.printCustom("Kasir  : $namaKasir", 1, 1); 
+      await Future.delayed(const Duration(milliseconds: 300));
       bluetooth.printCustom("No Trx : $noTrx", 1, 0);
       await Future.delayed(const Duration(milliseconds: 300));
-      
       bluetooth.printCustom("Waktu  : ${date.day}-${date.month}-${date.year} ${date.hour}:${date.minute.toString().padLeft(2, '0')}", 1, 1);
       await Future.delayed(const Duration(milliseconds: 300));
-      
       bluetooth.printCustom("--------------------------------", 1, 1);
       await Future.delayed(const Duration(milliseconds: 300));
 
       List items = data['items'] ?? [];
       for (var item in items) {
-        String nama = item['name'];
-        String qty = item['qty'].toString();
-        String harga = _formatRp(item['price']);
-        String totalItem = _formatRp(item['price'] * item['qty']);
-
-        bluetooth.printCustom(nama, 1, 0); 
+        bluetooth.printCustom("${item['name']}", 1, 1); 
         await Future.delayed(const Duration(milliseconds: 300));
-        
-        bluetooth.printCustom("$qty x Rp $harga = Rp $totalItem", 1, 1);
+        bluetooth.printCustom("${item['qty']} x Rp ${_formatRp(item['price'])} = Rp ${_formatRp(item['price'] * item['qty'])}", 1, 1);
         await Future.delayed(const Duration(milliseconds: 300));
       }
 
       bluetooth.printCustom("--------------------------------", 1, 1);
       await Future.delayed(const Duration(milliseconds: 300));
-      
       bluetooth.printCustom("Subtotal : Rp ${_formatRp(subtotal)}", 1, 1);
       await Future.delayed(const Duration(milliseconds: 300));
-      
       if (diskon > 0) {
         bluetooth.printCustom("Diskon   : -Rp ${_formatRp(diskon)}", 1, 1);
         await Future.delayed(const Duration(milliseconds: 300));
       }
       if (ppnPercent > 0) {
-        bluetooth.printCustom("PPN ($ppnPercent%): Rp ${_formatRp(nominalPpn)}", 1, 1);
+        bluetooth.printCustom("PPN($ppnPercent%): Rp ${_formatRp(nominalPpn)}", 1, 1);
         await Future.delayed(const Duration(milliseconds: 300));
       }
-      
       bluetooth.printCustom("TOTAL    : Rp ${_formatRp(grandTotal)}", 1, 1); 
       await Future.delayed(const Duration(milliseconds: 300));
-      
       bluetooth.printCustom("--------------------------------", 1, 1);
       await Future.delayed(const Duration(milliseconds: 300));
       
       bluetooth.printCustom("Bayar ($paymentMethod): Rp ${_formatRp(finalBayar)}", 1, 1);
       await Future.delayed(const Duration(milliseconds: 300));
-      
       bluetooth.printCustom("Kembali  : Rp ${_formatRp(finalKembali)}", 1, 1);
       await Future.delayed(const Duration(milliseconds: 300));
-      
       bluetooth.printCustom("--------------------------------", 1, 1);
       await Future.delayed(const Duration(milliseconds: 300));
-      
       bluetooth.printCustom("Terima kasih sudah mampir!", 1, 1);
       
       bluetooth.printNewLine();
       bluetooth.printNewLine();
-      bluetooth.printNewLine();
       
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Mencetak struk fiks...')));
-      }
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Mencetak struk fiks...')));
     } else {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Gagal: Printer belum terhubung!'), backgroundColor: Colors.red)
-        );
-      }
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Gagal: Printer belum terhubung!'), backgroundColor: Colors.red));
     }
   }
 
-  void _showSuccessDialog(BuildContext context, Map<String, dynamic> transactionData, Uint8List pdfBytes, String noTrx, DateTime date, List<CartItem> historyToPrint, int subtotal, int discount, int ppnPercent, int grandTotal, int finalBayar, int finalKembali, String currentPM) {
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Center(child: Text('Transaksi Sukses!', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.teal))),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text('Total: Rp ${_formatRp(grandTotal)}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-            Text('Kembali: Rp ${_formatRp(finalKembali)}', style: const TextStyle(fontSize: 16)),
-            const SizedBox(height: 24),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(backgroundColor: Colors.amber, foregroundColor: Colors.black, padding: const EdgeInsets.symmetric(vertical: 12)),
-                icon: const Icon(Icons.print, size: 20),
-                label: const Text('Cetak Struk Thermal', style: TextStyle(fontWeight: FontWeight.bold)),
-                onPressed: () => _cetakStrukThermal(context, transactionData, date, finalBayar, finalKembali),
-              ),
-            ),
-            const SizedBox(height: 10),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(backgroundColor: Colors.teal[700], foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 12)),
-                icon: const Icon(Icons.download, size: 20),
-                label: const Text('Simpan Struk (PDF)'),
-                onPressed: () => _simpanPdfLangsung(context, pdfBytes, noTrx),
-              ),
-            ),
-            const SizedBox(height: 10),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: [
-                TextButton.icon(
-                  icon: const Icon(Icons.message, size: 18, color: Colors.green),
-                  label: const Text('WhatsApp', style: TextStyle(color: Colors.green)),
-                  onPressed: () => _kirimKeWhatsApp(noTrx, date, historyToPrint, subtotal, discount, ppnPercent, grandTotal, finalBayar, finalKembali, currentPM),
-                ),
-                TextButton.icon(
-                  icon: const Icon(Icons.close, size: 18, color: Colors.red),
-                  label: const Text('Tutup', style: TextStyle(color: Colors.red)),
-                  onPressed: () => Navigator.pop(ctx),
-                ),
-              ],
-            )
-          ],
-        ),
-      ),
-    );
-  }
-
-  void _kirimKeWhatsApp(String noTransaksi, DateTime date, List<CartItem> items, int subtotal, int diskon, int ppnPercent, int grandTotal, int bayar, int kembali, String paymentMethod) async {
-    String textWa = "*HANIMUR*\nHalal, Nikmat dan Murah\n--------------------------------\nNo Trx: $noTransaksi\nWaktu: ${date.day}-${date.month}-${date.year} ${date.hour}:${date.minute.toString().padLeft(2, '0')}\n--------------------------------\n";
+  void _kirimKeWhatsApp(String noTrx, DateTime date, List<CartItem> items, int total, int bayar, int kembali, String pm, String kasir) async {
+    String textWa = "*HANIMUR*\nNo Trx: $noTrx\nKasir: $kasir\nTgl: ${DateFormat('dd/MM/yy HH:mm').format(date)}\n----------------\n";
     for(var item in items) {
       textWa += "${item.menu.name}\n${item.quantity} x Rp ${_formatRp(item.menu.price)} = Rp ${_formatRp(item.menu.price * item.quantity)}\n";
     }
-    textWa += "--------------------------------\nSubtotal: Rp ${_formatRp(subtotal)}\n";
-    if(diskon > 0) textWa += "Diskon: -Rp ${_formatRp(diskon)}\n";
-    if(ppnPercent > 0) textWa += "PPN ($ppnPercent%): Rp ${_formatRp(((max(0, subtotal - diskon)) * ppnPercent / 100).round())}\n";
-    textWa += "*TOTAL: Rp ${_formatRp(grandTotal)}*\n";
-    textWa += "--------------------------------\n";
-    textWa += "Bayar ($paymentMethod): Rp ${_formatRp(bayar)}\n";
-    textWa += "Kembali: Rp ${_formatRp(kembali)}\n";
-    textWa += "--------------------------------\nTerima kasih sudah mampir!\n";
+    textWa += "----------------\n*TOTAL: Rp ${_formatRp(total)}*\nBayar ($pm): Rp ${_formatRp(bayar)}\nKembali: Rp ${_formatRp(kembali)}\nTerima kasih!";
     
     final String encodedText = Uri.encodeComponent(textWa);
     final Uri url = Uri.parse('https://wa.me/?text=$encodedText');
@@ -311,16 +202,13 @@ class PosScreen extends ConsumerWidget {
   }
 
   Future<void> _simpanPdfLangsung(BuildContext context, Uint8List pdfBytes, String noTrx) async {
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Menyiapkan file...')));
     try {
       final dir = await getTemporaryDirectory();
       final file = File('${dir.path}/Struk_$noTrx.pdf');
       await file.writeAsBytes(pdfBytes);
       await Share.shareXFiles([XFile(file.path)], text: 'Struk Transaksi Hanimur');
     } catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Gagal menyimpan: $e')));
-      }
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Gagal: $e')));
     }
   }
 
@@ -368,7 +256,8 @@ class PosScreen extends ConsumerWidget {
     final selectedCategory = ref.watch(activeCategoryProvider);
     final paymentMethod = ref.watch(paymentMethodProvider); 
     final cashReceived = ref.watch(cashReceivedProvider); 
-    
+    final namaKasir = ref.watch(selectedCashierProvider); // AMBIL NAMA KASIR
+
     final subtotal = ref.watch(cartProvider.notifier).totalPrice;
     final discount = ref.watch(discountProvider);
     final ppnPercent = ref.watch(ppnProvider);
@@ -378,7 +267,35 @@ class PosScreen extends ConsumerWidget {
     final categories = ['Semua', 'Makanan', 'Minuman', 'Paket', 'Produk'];
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Kasir Warung Hanimur'), backgroundColor: Colors.teal[800], foregroundColor: Colors.white, elevation: 0),
+      appBar: AppBar(
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Kasir Warung Hanimur', style: TextStyle(fontSize: 16)),
+            Text('Petugas: ${namaKasir.isNotEmpty ? namaKasir : "Belum Dipilih"}', style: const TextStyle(fontSize: 12, color: Colors.yellowAccent)),
+          ],
+        ),
+        backgroundColor: Colors.teal[800],
+        foregroundColor: Colors.white,
+        elevation: 0,
+        actions: [
+          // TOMBOL LOGOUT YANG BENAR-BENAR BERFUNGSI
+          IconButton(
+            icon: const Icon(Icons.logout),
+            tooltip: 'Keluar Akun',
+            onPressed: () async {
+              // 1. Tampilkan dialog loading
+              showDialog(context: context, barrierDismissible: false, builder: (c) => const Center(child: CircularProgressIndicator()));
+              // 2. Putuskan sesi dari Firebase
+              await FirebaseAuth.instance.signOut();
+              // 3. Arahkan kembali ke Login dan hapus semua rute sebelumnya
+              if (context.mounted) {
+                Navigator.of(context).pushNamedAndRemoveUntil('/login', (Route<dynamic> route) => false);
+              }
+            },
+          )
+        ],
+      ),
       body: Column(
         children: [
           Container(
@@ -405,6 +322,7 @@ class PosScreen extends ConsumerWidget {
             ),
           ),
 
+          // --- UI TAMPILAN MENU KEMBALI SEPERTI ASLI ---
           Expanded(
             child: menuAsync.when(
               data: (menus) {
@@ -426,7 +344,7 @@ class PosScreen extends ConsumerWidget {
                   itemCount: filteredMenus.length,
                   itemBuilder: (context, index) {
                     final menu = filteredMenus[index];
-                    final bool isOutOfStock = (menu.price == 0);
+                    final bool isOutOfStock = (menu.stock <= 0); // Pastikan mengambil field stock
 
                     return Opacity(
                       opacity: isOutOfStock ? 0.5 : 1.0,
@@ -475,6 +393,7 @@ class PosScreen extends ConsumerWidget {
             ),
           ),
 
+          // --- UI FOOTER TRANSAKSI KEMBALI SEPERTI ASLI ---
           Container(
             padding: const EdgeInsets.all(16),
             decoration: const BoxDecoration(color: Colors.white, borderRadius: BorderRadius.vertical(top: Radius.circular(20)), boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 10)]),
@@ -537,6 +456,8 @@ class PosScreen extends ConsumerWidget {
                   ]),
                 ]),
                 const SizedBox(height: 12),
+                
+                // TOMBOL PROSES TRANSAKSI (DENGAN POTONG STOK)
                 ElevatedButton(
                   style: ElevatedButton.styleFrom(backgroundColor: Colors.green[700], minimumSize: const Size(double.infinity, 52), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
                   onPressed: (cartItems.isEmpty || (paymentMethod == 'Cash' && cashReceived < grandTotal)) ? null : () async {
@@ -553,6 +474,7 @@ class PosScreen extends ConsumerWidget {
                       final Map<String, dynamic> transactionData = {
                         'transaction_id': noTrx, 
                         'timestamp': FieldValue.serverTimestamp(), 
+                        'cashier_name': namaKasir, // SIMPAN KARYAWAN
                         'subtotal': subtotal, 
                         'total_amount': grandTotal, 
                         'cash_received': finalBayar, 
@@ -563,10 +485,10 @@ class PosScreen extends ConsumerWidget {
                         'items': cartItems.map((i) => {'name': i.menu.name, 'price': i.menu.price, 'qty': i.quantity}).toList(),
                       };
 
-                      // 1. SIMPAN TRANSAKSI KE FIRESTORE
+                      // 1. SIMPAN FIREBASE TRANSACTIONS
                       await FirebaseFirestore.instance.collection('transactions').add(transactionData);
 
-                      // 2. FITUR POTONG STOK OTOMATIS (BATCH)
+                      // 2. POTONG STOK DI FIREBASE MENUS (BATCH UPDATE)
                       final batch = FirebaseFirestore.instance.batch();
                       for (var item in cartItems) {
                         final menuRef = FirebaseFirestore.instance.collection('menus').doc(item.menu.id); 
@@ -576,22 +498,21 @@ class PosScreen extends ConsumerWidget {
                       }
                       await batch.commit();
 
-                      // 3. GENERATE STRUK PDF
-                      final pdfBytes = await _generateStrukPdf(historyToPrint, subtotal, discount, ppnPercent, grandTotal, currentPM, noTrx, skrg, finalBayar, finalKembali);
-                      
-                      if (context.mounted) Navigator.pop(context); // Tutup Loading
+                      // 3. GENERATE STRUK PDF & LANJUTKAN PROSES
+                      final pdfBytes = await _generateStrukPdf(historyToPrint, subtotal, discount, ppnPercent, grandTotal, currentPM, noTrx, skrg, finalBayar, finalKembali, namaKasir);
+                      if (context.mounted) Navigator.pop(context);
 
                       final p = AudioPlayer(); await p.play(AssetSource('sounds/cengkareng.mp3'));
                       ref.read(cartProvider.notifier).clearCart();
                       ref.read(cashReceivedProvider.notifier).state = 0;
 
                       if (context.mounted) {
-                        _showSuccessDialog(context, transactionData, pdfBytes, noTrx, skrg, historyToPrint, subtotal, discount, ppnPercent, grandTotal, finalBayar, finalKembali, currentPM);
+                        _showSuccessDialog(context, transactionData, pdfBytes, noTrx, skrg, historyToPrint, subtotal, discount, ppnPercent, grandTotal, finalBayar, finalKembali, currentPM, namaKasir);
                       }
                     } catch (e) { 
                       if (context.mounted) {
-                        Navigator.pop(context); // Tutup Loading jika error
-                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Gagal Memproses: $e')));
+                        Navigator.pop(context);
+                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Gagal Memproses Transaksi: $e')));
                       } 
                     }
                   },
@@ -601,6 +522,62 @@ class PosScreen extends ConsumerWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  // DIALOG SUKSES DENGAN NAMA KASIR
+  void _showSuccessDialog(BuildContext context, Map<String, dynamic> transactionData, Uint8List pdfBytes, String noTrx, DateTime date, List<CartItem> historyToPrint, int subtotal, int discount, int ppnPercent, int grandTotal, int finalBayar, int finalKembali, String currentPM, String kasir) {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Center(child: Text('Transaksi Sukses!', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.teal))),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('Karyawan: $kasir', style: const TextStyle(fontWeight: FontWeight.bold)),
+            Text('Total: Rp ${_formatRp(grandTotal)}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+            Text('Kembali: Rp ${_formatRp(finalKembali)}', style: const TextStyle(fontSize: 16, color: Colors.red, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 24),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(backgroundColor: Colors.amber, foregroundColor: Colors.black, padding: const EdgeInsets.symmetric(vertical: 12)),
+                icon: const Icon(Icons.print, size: 20),
+                label: const Text('Cetak Struk Thermal', style: TextStyle(fontWeight: FontWeight.bold)),
+                onPressed: () => _cetakStrukThermal(context, transactionData, date, finalBayar, finalKembali, kasir),
+              ),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(backgroundColor: Colors.teal[700], foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 12)),
+                icon: const Icon(Icons.download, size: 20),
+                label: const Text('Simpan Struk (PDF)'),
+                onPressed: () => _simpanPdfLangsung(context, pdfBytes, noTrx),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                TextButton.icon(
+                  icon: const Icon(Icons.message, size: 18, color: Colors.green),
+                  label: const Text('WhatsApp', style: TextStyle(color: Colors.green)),
+                  onPressed: () => _kirimKeWhatsApp(noTrx, date, historyToPrint, grandTotal, finalBayar, finalKembali, currentPM, kasir),
+                ),
+                TextButton.icon(
+                  icon: const Icon(Icons.close, size: 18, color: Colors.red),
+                  label: const Text('Tutup', style: TextStyle(color: Colors.red)),
+                  onPressed: () => Navigator.pop(ctx),
+                ),
+              ],
+            )
+          ],
+        ),
       ),
     );
   }
