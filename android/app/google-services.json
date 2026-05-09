@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "85678159430",
+    "project_id": "warung-hanimur-aplikasi-kasir",
+    "storage_bucket": "warung-hanimur-aplikasi-kasir.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:85678159430:android:7f0897eacce0de81fcfc47",
+        "android_client_info": {
+          "package_name": "com.example.warung_hanimur_aplikasi_kasir"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBSQqYo3IQXFRd2loRMP3jiRD23WC01PQM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

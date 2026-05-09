@@ -1,0 +1,33 @@
+{
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "warung-hanimur-aplikasi-kasir",
+          "appId": "1:85678159430:android:7f0897eacce0de81fcfc47",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "warung-hanimur-aplikasi-kasir",
+          "configurations": {
+            "android": "1:85678159430:android:7f0897eacce0de81fcfc47",
+            "ios": "1:85678159430:ios:6e660403d91f19f2fcfc47",
+            "macos": "1:85678159430:ios:6e660403d91f19f2fcfc47",
+            "web": "1:85678159430:web:7a242e1fb9a94248fcfc47",
+            "windows": "1:85678159430:web:da4151f1a12592ccfcfc47"
+          }
+        }
+      }
+    }
+  },
+  "hosting": {
+    "public": "build/web",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ]
+  }
+}
