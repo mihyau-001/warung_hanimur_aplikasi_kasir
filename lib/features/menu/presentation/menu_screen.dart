@@ -9,13 +9,19 @@ final menuCategoryFilterProvider = StateProvider<String>((ref) => 'Semua');
 class MenuScreen extends ConsumerWidget {
   const MenuScreen({Key? key}) : super(key: key);
 
+  // --- FUNGSI FORMAT RUPIAH (FIKS: Agar harga rapi) ---
+  String _formatRp(int number) {
+    return number.toString().replaceAllMapped(
+        RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (Match m) => '${m[1]}.');
+  }
+
   // --- FUNGSI WARNA KATEGORI ---
   Color _getCategoryColor(String category) {
     switch (category) {
       case 'Makanan': return Colors.orange[800]!;
-      case 'Minuman': return const Color(0xFF00ACC1); // Biru Telur Asin
-      case 'Paket': return const Color(0xFF1B5E20);   // Hijau Tua
-      case 'Produk': return Colors.black87;           // Hitam
+      case 'Minuman': return const Color(0xFF00ACC1);
+      case 'Paket': return const Color(0xFF1B5E20);
+      case 'Produk': return Colors.black87;
       default: return Colors.grey;
     }
   }
@@ -34,8 +40,7 @@ class MenuScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final menuAsync = ref.watch(menuStreamProvider);
-    final selectedCategory = ref.watch(menuCategoryFilterProvider); 
-
+    final selectedCategory = ref.watch(menuCategoryFilterProvider);
     final categories = ['Semua', 'Makanan', 'Minuman', 'Paket', 'Produk'];
 
     return Scaffold(
@@ -47,9 +52,9 @@ class MenuScreen extends ConsumerWidget {
       ),
       body: Column(
         children: [
-          // --- FILTER KATEGORI PADA BAGIAN ATAS ---
+          // --- FILTER KATEGORI ---
           Container(
-            color: Colors.orange[700], 
+            color: Colors.orange[700],
             padding: const EdgeInsets.only(bottom: 12),
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
@@ -77,23 +82,23 @@ class MenuScreen extends ConsumerWidget {
             ),
           ),
 
-          // --- DAFTAR MENU DARI DATABASE ---
+          // --- DAFTAR MENU ---
           Expanded(
             child: menuAsync.when(
               data: (menus) {
-                final filteredMenus = selectedCategory == 'Semua' 
-                    ? menus 
+                final filteredMenus = selectedCategory == 'Semua'
+                    ? menus
                     : menus.where((m) => m.category == selectedCategory).toList();
 
-                if (filteredMenus.isEmpty) return const Center(child: Text('Tidak ada menu di kategori ini.'));
+                if (filteredMenus.isEmpty) {
+                  return const Center(child: Text('Tidak ada menu di kategori ini.'));
+                }
 
-                // --- PERBAIKAN SORTING: URUTKAN KATEGORI DULU, BARU NAMA MENU ---
+                // Sorting: Kategori -> Nama
                 filteredMenus.sort((a, b) {
                   int catComparison = a.category.compareTo(b.category);
-                  if (catComparison != 0) {
-                    return catComparison; // Mengelompokkan berdasarkan kategori
-                  }
-                  return a.name.compareTo(b.name); // Jika kategorinya sama, urutkan sesuai abjad nama
+                  if (catComparison != 0) return catComparison;
+                  return a.name.compareTo(b.name);
                 });
 
                 return ListView.builder(
@@ -102,154 +107,89 @@ class MenuScreen extends ConsumerWidget {
                   itemBuilder: (context, index) {
                     final menu = filteredMenus[index];
                     final Color catColor = _getCategoryColor(menu.category);
-                    
+
                     return StreamBuilder<DocumentSnapshot>(
                       stream: FirebaseFirestore.instance.collection('menus').doc(menu.id).snapshots(),
                       builder: (context, snapshot) {
-                        int stock = 0; 
-                        
+                        int stock = 0;
                         if (snapshot.hasData && snapshot.data!.exists) {
                           final data = snapshot.data!.data() as Map<String, dynamic>?;
-                          if (data != null && data.containsKey('stock')) {
-                            stock = data['stock'];
-                          }
+                          stock = data?['stock'] ?? 0;
                         }
-                        
+
                         final bool isOutOfStock = (stock <= 0);
 
                         return Card(
                           margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
-                          elevation: 1,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 4),
-                            child: ListTile(
-                              // Logo Kategori
-                              leading: Container(
-                                width: 50,
-                                height: 50,
-                                decoration: BoxDecoration(
-                                  color: catColor.withOpacity(0.15),
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: Icon(_getCategoryIcon(menu.category), color: catColor, size: 28),
+                          elevation: 2,
+                          child: ListTile(
+                            leading: Container(
+                              width: 50, height: 50,
+                              decoration: BoxDecoration(
+                                color: catColor.withOpacity(0.15),
+                                borderRadius: BorderRadius.circular(10),
                               ),
-                              title: Text(
-                                menu.name,
-                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                              ),
-                              subtitle: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const SizedBox(height: 4),
-                                  // Harga dgn pemisah ribuan
-                                  Text(
-                                    'Rp ${menu.price.toString().replaceAllMapped(RegExp(r"(\d{1,3})(?=(\d{3})+(?!\d))"), (Match m) => "${m[1]}.")}',
-                                    style: TextStyle(color: Colors.grey[800], fontWeight: FontWeight.w600),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Row(
-                                    children: [
-                                      // Lencana Kategori
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                        decoration: BoxDecoration(
-                                          color: catColor.withOpacity(0.15),
-                                          borderRadius: BorderRadius.circular(12),
-                                        ),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Icon(_getCategoryIcon(menu.category), size: 12, color: catColor),
-                                            const SizedBox(width: 4),
-                                            Text(
-                                              menu.category,
-                                              style: TextStyle(fontSize: 11, color: catColor, fontWeight: FontWeight.bold),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
+                              child: Icon(_getCategoryIcon(menu.category), color: catColor, size: 28),
+                            ),
+                            title: Text(menu.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                            subtitle: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const SizedBox(height: 4),
+                                Text('Rp ${_formatRp(menu.price)}', // Pakai fungsi _formatRp
+                                    style: TextStyle(color: Colors.grey[800], fontWeight: FontWeight.w600)),
+                                const SizedBox(height: 8),
+                                Row(
+                                  children: [
+                                    _buildBadge(menu.category, catColor, _getCategoryIcon(menu.category)),
+                                    if (isOutOfStock) ...[
                                       const SizedBox(width: 8),
-
-                                      // Lencana Stok Kosong
-                                      if (isOutOfStock)
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                          decoration: BoxDecoration(
-                                            color: Colors.red.withOpacity(0.15),
-                                            borderRadius: BorderRadius.circular(12),
-                                          ),
-                                          child: const Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Icon(Icons.warning_amber_rounded, size: 12, color: Colors.red),
-                                              SizedBox(width: 4),
-                                              Text(
-                                                "STOK KOSONG",
-                                                style: TextStyle(fontSize: 11, color: Colors.red, fontWeight: FontWeight.bold),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
+                                      _buildBadge("STOK KOSONG", Colors.red, Icons.warning_amber_rounded),
                                     ],
+                                  ],
+                                ),
+                              ],
+                            ),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                  decoration: BoxDecoration(
+                                    color: isOutOfStock ? Colors.red[50] : Colors.grey[100],
+                                    borderRadius: BorderRadius.circular(8),
                                   ),
-                                ],
-                              ),
-                              // --- BAGIAN KANAN: INFO STOK & TITIK TIGA ---
-                              trailing: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  // Teks Jumlah Stok
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                    decoration: BoxDecoration(
-                                      color: Colors.grey[200],
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    child: Text(
-                                      'Stok: $stock',
+                                  child: Text('Stok: $stock',
                                       style: TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 12,
-                                        color: isOutOfStock ? Colors.red : Colors.black87
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 4),
-                                  
-                                  // Menu Titik Tiga (Edit / Hapus)
-                                  PopupMenuButton<String>(
-                                    icon: const Icon(Icons.more_vert),
-                                    onSelected: (value) {
-                                      if (value == 'edit') {
-                                        _showEditMenuDialog(context, menu.id, menu.name, menu.price, menu.category, stock);
-                                      } else if (value == 'delete') {
-                                        _confirmDelete(context, menu.id, menu.name);
-                                      }
-                                    },
-                                    itemBuilder: (context) => [
-                                      const PopupMenuItem(
-                                        value: 'edit',
-                                        child: Row(children: [Icon(Icons.edit, size: 18, color: Colors.blue), SizedBox(width: 8), Text('Edit')]),
-                                      ),
-                                      const PopupMenuItem(
-                                        value: 'delete',
-                                        child: Row(children: [Icon(Icons.delete, size: 18, color: Colors.red), SizedBox(width: 8), Text('Hapus', style: TextStyle(color: Colors.red))]),
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 12,
+                                          color: isOutOfStock ? Colors.red : Colors.black87)),
+                                ),
+                                PopupMenuButton<String>(
+                                  onSelected: (value) {
+                                    if (value == 'edit') {
+                                      _showEditMenuDialog(context, menu.id, menu.name, menu.price, menu.category, stock);
+                                    } else {
+                                      _confirmDelete(context, menu.id, menu.name);
+                                    }
+                                  },
+                                  itemBuilder: (context) => [
+                                    const PopupMenuItem(value: 'edit', child: Text('Edit')),
+                                    const PopupMenuItem(value: 'delete', child: Text('Hapus', style: TextStyle(color: Colors.red))),
+                                  ],
+                                ),
+                              ],
                             ),
                           ),
                         );
-                      }
+                      },
                     );
                   },
                 );
               },
               loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, stack) => Center(child: Text('Error: $e')),
+              error: (e, s) => Center(child: Text('Error: $e')),
             ),
           ),
         ],
@@ -262,13 +202,32 @@ class MenuScreen extends ConsumerWidget {
     );
   }
 
-  // --- FUNGSI HAPUS ---
+  // Widget Helper untuk Lencana/Badge
+  Widget _buildBadge(String label, Color color, IconData icon) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.15),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 12, color: color),
+          const SizedBox(width: 4),
+          Text(label, style: TextStyle(fontSize: 11, color: color, fontWeight: FontWeight.bold)),
+        ],
+      ),
+    );
+  }
+
+  // --- DIALOG TAMBAH & EDIT (SAMA SEPERTI SEBELUMNYA TAPI DIBERSIHKAN) ---
   void _confirmDelete(BuildContext context, String id, String name) {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Hapus Menu?'),
-        content: Text('Apakah Anda yakin ingin menghapus "$name"?'),
+        content: Text('Hapus "$name"?'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Batal')),
           ElevatedButton(
@@ -284,135 +243,44 @@ class MenuScreen extends ConsumerWidget {
     );
   }
 
-  // --- FUNGSI TAMBAH MENU BARU ---
   void _showAddMenuDialog(BuildContext context) {
     final nameController = TextEditingController();
     final priceController = TextEditingController();
-    final stockController = TextEditingController(); 
-    String selectedCategory = 'Makanan'; 
-    final categories = ['Makanan', 'Minuman', 'Paket', 'Produk'];
-
-    showDialog(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setState) => AlertDialog(
-          title: const Text('Tambah Menu Baru'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: nameController, 
-                  decoration: const InputDecoration(labelText: 'Nama Menu', border: OutlineInputBorder()),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      flex: 2,
-                      child: TextField(
-                        controller: priceController, 
-                        decoration: const InputDecoration(labelText: 'Harga (Rp)', border: OutlineInputBorder()), 
-                        keyboardType: TextInputType.number,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      flex: 1,
-                      child: TextField(
-                        controller: stockController, 
-                        decoration: const InputDecoration(labelText: 'Stok', border: OutlineInputBorder()), 
-                        keyboardType: TextInputType.number,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                DropdownButtonFormField<String>(
-                  value: selectedCategory,
-                  decoration: const InputDecoration(labelText: 'Kategori', border: OutlineInputBorder()),
-                  items: categories.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
-                  onChanged: (val) => setState(() => selectedCategory = val!),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Batal')),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: Colors.orange[700]),
-              onPressed: () async {
-                if (nameController.text.isNotEmpty && priceController.text.isNotEmpty) {
-                  await FirebaseFirestore.instance.collection('menus').add({
-                    'name': nameController.text.trim(),
-                    'price': int.parse(priceController.text.trim()),
-                    'category': selectedCategory,
-                    'stock': int.tryParse(stockController.text.trim()) ?? 0, // Set Stok ke DB
-                  });
-                  if (context.mounted) Navigator.pop(context);
-                }
-              },
-              child: const Text('Simpan', style: TextStyle(color: Colors.white)),
-            ),
-          ],
-        ),
-      ),
-    );
+    final stockController = TextEditingController(text: '0');
+    String selectedCategory = 'Makanan';
+    _showMenuForm(context, "Tambah Menu Baru", nameController, priceController, stockController, selectedCategory, (data) {
+      FirebaseFirestore.instance.collection('menus').add(data);
+    });
   }
 
-  // --- FUNGSI EDIT MENU LAMA ---
-  void _showEditMenuDialog(BuildContext context, String id, String currentName, int currentPrice, String currentCat, int currentStock) {
-    final nameController = TextEditingController(text: currentName);
-    final priceController = TextEditingController(text: currentPrice.toString());
-    final stockController = TextEditingController(text: currentStock.toString());
-    String selectedCategory = currentCat; 
-    final categories = ['Makanan', 'Minuman', 'Paket', 'Produk'];
+  void _showEditMenuDialog(BuildContext context, String id, String name, int price, String cat, int stock) {
+    final nameController = TextEditingController(text: name);
+    final priceController = TextEditingController(text: price.toString());
+    final stockController = TextEditingController(text: stock.toString());
+    _showMenuForm(context, "Edit Menu", nameController, priceController, stockController, cat, (data) {
+      FirebaseFirestore.instance.collection('menus').doc(id).update(data);
+    });
+  }
 
-    if (!categories.contains(selectedCategory)) {
-      selectedCategory = 'Makanan';
-    }
-
+  void _showMenuForm(BuildContext context, String title, TextEditingController n, TextEditingController p, TextEditingController s, String initialCat, Function(Map<String, dynamic>) onSave) {
+    String currentCat = initialCat;
     showDialog(
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setState) => AlertDialog(
-          title: const Text('Edit Menu'),
+          title: Text(title),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                TextField(
-                  controller: nameController, 
-                  decoration: const InputDecoration(labelText: 'Nama Menu', border: OutlineInputBorder()),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      flex: 2,
-                      child: TextField(
-                        controller: priceController, 
-                        decoration: const InputDecoration(labelText: 'Harga (Rp)', border: OutlineInputBorder()), 
-                        keyboardType: TextInputType.number,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      flex: 1,
-                      child: TextField(
-                        controller: stockController, 
-                        decoration: const InputDecoration(labelText: 'Stok', border: OutlineInputBorder()), 
-                        keyboardType: TextInputType.number,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
+                TextField(controller: n, decoration: const InputDecoration(labelText: 'Nama Menu')),
+                TextField(controller: p, decoration: const InputDecoration(labelText: 'Harga (Rp)'), keyboardType: TextInputType.number),
+                TextField(controller: s, decoration: const InputDecoration(labelText: 'Stok'), keyboardType: TextInputType.number),
+                const SizedBox(height: 15),
                 DropdownButtonFormField<String>(
-                  value: selectedCategory,
-                  decoration: const InputDecoration(labelText: 'Kategori', border: OutlineInputBorder()),
-                  items: categories.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
-                  onChanged: (val) => setState(() => selectedCategory = val!),
+                  value: currentCat,
+                  items: ['Makanan', 'Minuman', 'Paket', 'Produk'].map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
+                  onChanged: (val) => setState(() => currentCat = val!),
                 ),
               ],
             ),
@@ -420,19 +288,16 @@ class MenuScreen extends ConsumerWidget {
           actions: [
             TextButton(onPressed: () => Navigator.pop(context), child: const Text('Batal')),
             ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: Colors.blue),
-              onPressed: () async {
-                if (nameController.text.isNotEmpty && priceController.text.isNotEmpty) {
-                  await FirebaseFirestore.instance.collection('menus').doc(id).update({
-                    'name': nameController.text.trim(),
-                    'price': int.parse(priceController.text.trim()),
-                    'category': selectedCategory,
-                    'stock': int.tryParse(stockController.text.trim()) ?? 0,
-                  });
-                  if (context.mounted) Navigator.pop(context);
-                }
+              onPressed: () {
+                onSave({
+                  'name': n.text.trim(),
+                  'price': int.tryParse(p.text.trim()) ?? 0,
+                  'stock': int.tryParse(s.text.trim()) ?? 0,
+                  'category': currentCat,
+                });
+                Navigator.pop(context);
               },
-              child: const Text('Update', style: TextStyle(color: Colors.white)),
+              child: const Text('Simpan'),
             ),
           ],
         ),
