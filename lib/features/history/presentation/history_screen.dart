@@ -72,15 +72,15 @@ class _HistoryScreenState extends State<HistoryScreen> {
       bluetooth.printCustom("Jl. P. Antasari, Bandar Lampung", 1, 1);
       bluetooth.printCustom("--------------------------------", 1, 1);
 
-      bluetooth.printCustom("Kasir  : $namaKasir", 1, 0);
-      bluetooth.printCustom("No Trx : $noTrx", 1, 0);
+      bluetooth.printCustom("Kasir  : $namaKasir", 1, 1);
+      bluetooth.printCustom("No Trx : $noTrx", 1, 1);
       bluetooth.printCustom(
-          "Waktu  : ${DateFormat('dd/MM/yy HH:mm').format(date)}", 1, 0);
+          "Waktu  : ${DateFormat('dd/MM/yy HH:mm').format(date)}", 1, 1);
       bluetooth.printCustom("--------------------------------", 1, 1);
 
       List items = data['items'] ?? [];
       for (var item in items) {
-        bluetooth.printCustom("${item['name']}", 1, 0);
+        bluetooth.printCustom("${item['name']}", 1, 1);
         bluetooth.printCustom(
             "${item['qty']} x Rp ${_formatRp(item['price'])} = Rp ${_formatRp(item['price'] * item['qty'])}",
             1,
@@ -88,17 +88,17 @@ class _HistoryScreenState extends State<HistoryScreen> {
       }
 
       bluetooth.printCustom("--------------------------------", 1, 1);
-      bluetooth.printCustom("Subtotal : Rp ${_formatRp(subtotal)}", 1, 0);
+      bluetooth.printCustom("Subtotal : Rp ${_formatRp(subtotal)}", 1, 1);
       if (diskon > 0) {
-        bluetooth.printCustom("Diskon   : -Rp ${_formatRp(diskon)}", 1, 0);
+        bluetooth.printCustom("Diskon   : -Rp ${_formatRp(diskon)}", 1, 1);
       }
       if (ppnPercent > 0) {
-        bluetooth.printCustom("PPN($ppnPercent%) : Rp ${_formatRp(nominalPpn)}", 1, 0);
+        bluetooth.printCustom("PPN($ppnPercent%) : Rp ${_formatRp(nominalPpn)}", 1, 1);
       }
-      bluetooth.printCustom("TOTAL    : Rp ${_formatRp(grandTotal)}", 1, 0);
+      bluetooth.printCustom("TOTAL    : Rp ${_formatRp(grandTotal)}", 1, 1);
       bluetooth.printCustom("--------------------------------", 1, 1);
-      bluetooth.printCustom("Bayar ($paymentMethod): Rp ${_formatRp(bayar)}", 1, 0);
-      bluetooth.printCustom("Kembali  : Rp ${_formatRp(kembali)}", 1, 0);
+      bluetooth.printCustom("Bayar ($paymentMethod): Rp ${_formatRp(bayar)}", 1, 1);
+      bluetooth.printCustom("Kembali  : Rp ${_formatRp(kembali)}", 1, 1);
       bluetooth.printCustom("--------------------------------", 1, 1);
       bluetooth.printCustom("Struk Cetak Ulang", 1, 1);
 
