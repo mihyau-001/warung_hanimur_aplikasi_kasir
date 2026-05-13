@@ -21,7 +21,6 @@ final activeCategoryProvider = StateProvider<String>((ref) => 'Semua');
 class PosScreen extends ConsumerWidget {
   const PosScreen({Key? key}) : super(key: key);
 
-  // --- LOGIKA PENGECEKAN OWNER ---
   bool get isOwner {
     final currentUser = FirebaseAuth.instance.currentUser;
     return currentUser?.email == 'mihyaulumuddin001@gmail.com';
@@ -120,7 +119,7 @@ class PosScreen extends ConsumerWidget {
     return await pdf.save();
   }
 
-  // --- CETAK THERMAL ---
+  // --- CETAK THERMAL (FIXED LOGIC) ---
   Future<void> _cetakStrukThermal(BuildContext context, Map<String, dynamic> data, DateTime date, int finalBayar, int finalKembali, String namaKasir) async {
     BlueThermalPrinter bluetooth = BlueThermalPrinter.instance;
     bool? isConnected = await bluetooth.isConnected;
@@ -139,25 +138,28 @@ class PosScreen extends ConsumerWidget {
       bluetooth.printCustom("Halal, Nikmat dan Murah", 1, 1);
       bluetooth.printCustom("Jl. P. Antasari, Bandar Lampung", 1, 1);
       bluetooth.printCustom("--------------------------------", 1, 1);
-      bluetooth.printCustom("Kasir  : $namaKasir", 1, 1);
-      bluetooth.printCustom("No Trx : $noTrx", 1, 1);
-      bluetooth.printCustom("Waktu  : ${DateFormat('dd-MM-yyyy HH:mm').format(date)}", 1, 1);
+      bluetooth.printCustom("Kasir  : $namaKasir", 1, 0);
+      bluetooth.printCustom("No Trx : $noTrx", 1, 0);
+      bluetooth.printCustom("Waktu  : ${DateFormat('dd-MM-yyyy HH:mm').format(date)}", 1, 0);
       bluetooth.printCustom("--------------------------------", 1, 1);
 
       List items = data['items'] ?? [];
       for (var item in items) {
-        bluetooth.printCustom("${item['name']}", 1, 1);
-        bluetooth.printCustom("${item['qty']} x Rp ${_formatRp(item['price'])} = Rp ${_formatRp(item['price'] * item['qty'])}", 1, 1);
+        bluetooth.printCustom("${item['name']}", 1, 0);
+        bluetooth.printCustom("${item['qty']} x ${_formatRp(item['price'])} = ${_formatRp(item['price'] * item['qty'])}", 1, 0);
       }
 
       bluetooth.printCustom("--------------------------------", 1, 1);
-      bluetooth.printCustom("Subtotal : Rp ${_formatRp(subtotal)}", 1, 1);
-      if (diskon > 0) bluetooth.printCustom("Diskon    : -Rp ${_formatRp(diskon)}", 1, 1);
-      if (ppnPercent > 0) bluetooth.printCustom("PPN($ppnPercent%): Rp ${_formatRp(nominalPpn)}", 1, 1);
-      bluetooth.printCustom("TOTAL    : Rp ${_formatRp(grandTotal)}", 1, 1);
+      bluetooth.printCustom("Subtotal : Rp ${_formatRp(subtotal)}", 1, 0);
+      if (diskon > 0) bluetooth.printCustom("Diskon   : -Rp ${_formatRp(diskon)}", 1, 0);
+      if (ppnPercent > 0) bluetooth.printCustom("PPN($ppnPercent%): Rp ${_formatRp(nominalPpn)}", 1, 0);
+      
+      // Menggunakan ukuran font 1 (Normal) agar teks TOTAL tidak terpotong ke bawah
+      bluetooth.printCustom("TOTAL    : Rp ${_formatRp(grandTotal)}", 1, 0); 
+      
       bluetooth.printCustom("--------------------------------", 1, 1);
-      bluetooth.printCustom("Bayar ($paymentMethod): Rp ${_formatRp(finalBayar)}", 1, 1);
-      bluetooth.printCustom("Kembali  : Rp ${_formatRp(finalKembali)}", 1, 1);
+      bluetooth.printCustom("Bayar ($paymentMethod): Rp ${_formatRp(finalBayar)}", 1, 0);
+      bluetooth.printCustom("Kembali  : Rp ${_formatRp(finalKembali)}", 1, 0);
       bluetooth.printCustom("--------------------------------", 1, 1);
       bluetooth.printCustom("Terima kasih sudah mampir!", 1, 1);
       bluetooth.printNewLine();
@@ -321,15 +323,11 @@ class PosScreen extends ConsumerWidget {
           Expanded(
             child: menuAsync.when(
               data: (menus) {
-                // 1. Definisikan urutan kategori
                 final urutanKategori = ['Makanan', 'Minuman', 'Paket', 'Produk'];
-
-                // 2. Filter menu
                 List<dynamic> filteredMenus = selectedCategory == 'Semua' 
                   ? menus 
                   : menus.where((m) => m.category == selectedCategory).toList();
 
-                // 3. Sorting jika "Semua"
                 if (selectedCategory == 'Semua') {
                   List<dynamic> sortedMenus = List.from(filteredMenus);
                   sortedMenus.sort((a, b) {
@@ -432,20 +430,27 @@ class PosScreen extends ConsumerWidget {
                   Expanded(child: _buildSummaryBox(context, ref, 'Uang Bayar', 'Bayar: ${_formatRp(cashReceived)}', Icons.payments, cashReceivedProvider, customColor: Colors.blue[800])),
                 ]),
                 const SizedBox(height: 10),
-                Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: ['Cash', 'Transfer', 'QR Code'].map((m) {
-                  final isS = paymentMethod == m;
-                  return Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 2), 
-                      child: ChoiceChip(
-                        label: Text(m, style: TextStyle(fontSize: 11, color: isS ? Colors.white : Colors.black)), 
-                        selected: isS, 
-                        onSelected: (s) => ref.read(paymentMethodProvider.notifier).state = m, 
-                        selectedColor: Colors.teal[700]
-                      )
-                    )
-                  );
-                }).toList()),
+                
+                // BARIS METODE PEMBAYARAN
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center, 
+                    children: ['Cash', 'Transfer', 'QR Code', 'Menu Tambahan'].map((m) {
+                      final isS = paymentMethod == m;
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4), 
+                        child: ChoiceChip(
+                          label: Text(m, style: TextStyle(fontSize: 11, color: isS ? Colors.white : Colors.black)), 
+                          selected: isS, 
+                          onSelected: (s) => ref.read(paymentMethodProvider.notifier).state = m, 
+                          selectedColor: Colors.teal[700]
+                        )
+                      );
+                    }).toList()
+                  ),
+                ),
+
                 const SizedBox(height: 12),
                 Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                   Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -475,6 +480,7 @@ class PosScreen extends ConsumerWidget {
                     try {
                       final historyToPrint = List<CartItem>.from(cartItems);
                       final currentPM = ref.read(paymentMethodProvider);
+                      // Jika bukan Cash (Transfer/QR/Menu Tambahan), maka bayar dianggap lunas (sama dengan grandTotal)
                       final finalBayar = (currentPM == 'Cash') ? cashReceived : grandTotal;
                       final finalKembali = (currentPM == 'Cash') ? change : 0;
                       final DateTime skrg = DateTime.now();
@@ -492,6 +498,7 @@ class PosScreen extends ConsumerWidget {
                         'diskon': discount,
                         'ppn_percent': ppnPercent,
                         'items': cartItems.map((i) => {'name': i.menu.name, 'price': i.menu.price, 'qty': i.quantity}).toList(),
+                        'createdAt': skrg,
                       };
 
                       final batch = FirebaseFirestore.instance.batch();
@@ -549,7 +556,7 @@ class PosScreen extends ConsumerWidget {
           children: [
             Text('Petugas: $kasir', style: const TextStyle(fontWeight: FontWeight.bold)),
             Text('Total: Rp ${_formatRp(grandTotal)}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-            Text('Kembali: Rp ${_formatRp(finalKembali)}', style: const TextStyle(fontSize: 18, color: Colors.red, fontWeight: FontWeight.bold)),
+            if (currentPM == 'Cash') Text('Kembali: Rp ${_formatRp(finalKembali)}', style: const TextStyle(fontSize: 18, color: Colors.red, fontWeight: FontWeight.bold)),
             const SizedBox(height: 20),
             SizedBox(
               width: double.infinity,
